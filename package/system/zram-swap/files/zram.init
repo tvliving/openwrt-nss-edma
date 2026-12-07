@@ -18,6 +18,7 @@ zram_getsize()	# in megabytes
 	local ram_size="$( ram_getsize )"
 
 	if [ -z "$zram_size" ]; then
+		echo "64"
 	else
 		echo "$zram_size"
 	fi
