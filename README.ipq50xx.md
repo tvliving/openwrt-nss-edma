@@ -572,6 +572,7 @@ topology alone.
 | `meminfo` | *(empty; GMAC1's rings in SDRAM on the Redmi AX5400, MR5500, MX5500, AX6000, and H3C Magic NX54)* | where the firmware keeps the GMAC descriptor rings, written to `qca-nss-drv`'s `meminfo_user_config` before the core boots, e.g. `<0, gmac_tx_desc_1, SDRAM>, <0, gmac_rx_desc_1, SDRAM>`. With GMAC1's rings in the default `UTCM_SHARED` the port never starts on those five boards (`rs=0 ts=0`, `rx_fw=0`) - worth trying on any other board with that symptom. `default` keeps the firmware's placement on them. `grep gmac /sys/kernel/debug/qca-nss-drv/meminfo/core0` shows where they ended up. |
 | `fw_csum` | *(unset = off)* | `1` lets the firmware compute TX checksums and segment TSO frames for traffic the router itself sends (the glue's `fw_csum` parameter); forwarded traffic never uses either. The service writes it before any port starts, so it applies from boot. Set by hand afterwards (`/sys/module/qca_dwmac_nss/parameters/fw_csum`) it needs the GMAC's netdev taken down and up, and that closes every DSA port on it until each is brought up again. DSA ports keep the offload features they copied from the conduit when they were created, so through a switch port only the checksum is offloaded (seen on an Archer AX55: the conduit shows TSO, its ports do not); TSO needs a GMAC that is a netdev of its own. |
 | `fw_logbuf` | `256` | firmware log ring size, read at `/sys/kernel/debug/qca-nss-drv/logs` |
+| `udp_denied_ports`, `tcp_denied_ports` | *(empty)* | ports ECM does not accelerate: a connection whose source or destination port is listed stays on the Linux path, IPv4 and IPv6 alike - for traffic that software on the router has to see packet by packet (`tc`, eBPF). Lists, e.g. `uci add_list nss.general.udp_denied_ports='53'`; single ports only, at most 32 per protocol. Applied whenever ECM comes up and by `/etc/init.d/nss reload`, which also drops the existing acceleration rules (not the connections) so the change takes effect at once. |
 
 There is no runtime detach. `/etc/init.d/nss stop` prints how to disable the
 plane across reboots; returning to the host path needs a reboot.
@@ -1012,15 +1013,17 @@ OOM-killed the AP daemon on a single iperf3 run. What it needed, all in the bran
   n2h_wifi_pool_buf=0`, gated on `qcom,ipq5018` in the device tree's
   compatible list). The profile shipped before was QSDK's IPQ807x
   `ap-ac02` one with two digits transposed; its 4096-buffer Wi-Fi pool is
-  what produced the OOM. The script ships with `kmod-ath11k` on every
-  qualcommax target and picks the profile from `MemTotal` alone, so a
-  256 MB IPQ807x or IPQ60xx board keeps those earlier values. The counts
-  matter more than they look: every payload the firmware holds is
-  `alloc_skb(1984 + 64)` on the host, and on 64-bit that is 2368 bytes
-  with `skb_shared_info`, which kmalloc rounds up to 4096 - twice what
-  the 32-bit stock kernel pays per buffer. Watch `drv_nss_skb_count` in
-  `/sys/kernel/debug/qca-nss-drv/stats/drv` (~3250 idle, ~4500 after a
-  load run), not `Slab`.
+  what produced the OOM. `n2h_wifi_pool_buf=0` means the pool is left
+  unset: the driver takes 32 to 131072 and refuses a 0 before it reaches
+  the firmware, so the script does not write it. The script ships with
+  `kmod-ath11k` on every qualcommax target and picks the profile from
+  `MemTotal` alone, so a 256 MB IPQ807x or IPQ60xx board keeps those
+  earlier values. The counts matter more than they look: every payload the
+  firmware holds is `alloc_skb(1984 + 64)` on the host, and on 64-bit that
+  is 2368 bytes with `skb_shared_info`, which kmalloc rounds up to 4096 -
+  twice what the 32-bit stock kernel pays per buffer. Watch
+  `drv_nss_skb_count` in `/sys/kernel/debug/qca-nss-drv/stats/drv` (~3250
+  idle, ~4500 after a load run), not `Slab`.
 - **`coherent_pool=512K`** in the board DTS instead of the 2M every other
   board passes - only safe together with patch `0828` below. 2M costs
   three pools of 2 MiB, one of which doubles itself: 8 MiB.
