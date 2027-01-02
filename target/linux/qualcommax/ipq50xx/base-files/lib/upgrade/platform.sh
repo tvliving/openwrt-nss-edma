@@ -436,10 +436,11 @@ platform_do_upgrade() {
 	cmcc,rax3000q|\
 	elecom,wrc-x3000gs2|\
 	elecom,wrc-x3000gst2|\
-	iodata,wn-dax3000gr)
+	iodata,wn-dax3000gr|\
+	iodata,wn-dax5400qr)
 		local delay
 
-		delay=$(fw_printenv bootdelay)
+		delay=$(fw_printenv -n bootdelay)
 		[ -z "$delay" ] || [ "$delay" -eq "0" ] && \
 			fw_setenv bootdelay 3
 
@@ -565,6 +566,7 @@ platform_do_upgrade() {
 	tplink,archer-ax55-v1|\
 	tplink,archer-ax58-v2|\
 	tplink,eap650-outdoor-v1|\
+	tplink,eap650-wall-v1|\
 	tplink,re700x)
 		# Dual boot: install into the inactive rootfs/rootfs_1 slot,
 		# then point tp_boot_idx at it. The running slot is left
@@ -629,16 +631,7 @@ platform_do_upgrade() {
 		nand_do_upgrade "$1"
 		;;
 	xiaomi,redmi-ax3000-ubootmod)
-		# Enforce single partition layout by locking boot to slot 0
-		printf '%s\n' \
-			"flag_last_success 0" \
-			"flag_ota_reboot 0" \
-			"flag_try_sys1_failed 0" \
-			"flag_try_sys2_failed 0" \
-			"flag_boot_rootfs 0" \
-			"boot_wait on" \
-			"uart_en 1" > /tmp/xiaomi-env
-		fw_setenv -s /tmp/xiaomi-env
+		# The modified bootloader boots a single rootfs without slot flags.
 		CI_UBIPART="rootfs"
 		nand_do_upgrade "$1"
 		;;
